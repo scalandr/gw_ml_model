@@ -24,7 +24,7 @@ def inverse_signed_log_transform(var, eps=EPSILON):
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print("Using device:", device)
 
-ckpt = torch.load("torch_saved_models/1e12_mask/ann_1x1_global_global_e3sm__train_epoch50.pt", map_location="cpu")
+ckpt = torch.load("torch_saved_models/exact_zero_simpler_cl/ann_1x1_global_global_e3sm__train_epoch50.pt", map_location="cpu")
 print("Loaded checkpoint for epoch:", ckpt["epoch"])
 print("Keys:", ckpt.keys())
 print("Loss train history length:", len(ckpt["loss_train"]))
@@ -89,9 +89,9 @@ probs = torch.sigmoid(all_logits)
 pred_class = (probs > 0.5).float()
 
 # define "true zero vs non-zero"
-#true_class = (all_trues != 0).float()
-THRESH = 1e-12
-true_class = (torch.abs(all_trues) >= THRESH).float()
+true_class = (all_trues != 0).float()
+#THRESH = 1e-12
+#true_class = (torch.abs(all_trues) >= THRESH).float()
 nz_mask = (true_class == 1)
 
 # final gated prediction
@@ -127,7 +127,7 @@ plt.ylabel("True frequency")
 plt.title("Calibration Plot")
 plt.legend()
 plt.grid()
-plt.savefig("eval/1e12_mask/calibration_plot.png")
+plt.savefig("eval/exact_zero_simpler_cl/calibration_plot.png")
 
 plt.figure()
 plt.hist(probs_np, bins=50)
@@ -135,7 +135,7 @@ plt.xlabel("Predicted probability")
 plt.ylabel("Count")
 plt.title("Probability Distribution")
 plt.yscale("log")
-plt.savefig("eval/1e12_mask/probability_histogram.png")
+plt.savefig("eval/exact_zero_simpler_cl/probability_histogram.png")
 
 plt.close()
 
@@ -214,7 +214,7 @@ axes[2].set_ylabel("Loss")
 axes[2].grid()
 
 plt.tight_layout()
-plt.savefig("eval/1e12_mask/train_curve.png")
+plt.savefig("eval/exact_zero_simpler_cl/train_curve.png")
 
 # Test Losses (3 subplots)
 fig, axes = plt.subplots(3, 1, figsize=(10, 12), sharex=True)
@@ -236,7 +236,7 @@ axes[2].set_ylabel("Loss")
 axes[2].grid()
 
 plt.tight_layout()
-plt.savefig("eval/1e12_mask/test_curve.png")
+plt.savefig("eval/exact_zero_simpler_cl/test_curve.png")
 
 plt.close()
 
@@ -303,8 +303,8 @@ for i in range(num_vars):
     var_ratio_final = var_final.var() / (var_true.var() + 1e-12)
 
     # RAW (non-zero only)
-    #mask_nz = (var_true != 0)
-    mask_nz = (np.abs(var_true) >= THRESH)
+    mask_nz = (var_true != 0)
+    #mask_nz = (np.abs(var_true) >= THRESH)
 
     if mask_nz.sum() > 10:
         corr_raw_nz = np.corrcoef(var_true[mask_nz], var_raw[mask_nz])[0,1]
@@ -317,10 +317,10 @@ for i in range(num_vars):
     print(f"  FINAL (full)   -> Corr={corr_final:.4f}, VarRatio={var_ratio_final:.4f}")
     print(f"  RAW (nonzero)  -> Corr={corr_raw_nz:.4f}, VarRatio={var_ratio_raw_nz:.4f}")
 
-    #missed_nz = ((var_true != 0) & (var_final == 0)).sum()
-    #total_nz = (var_true != 0).sum()
-    missed_nz = ((np.abs(var_true) >= THRESH) & (np.abs(var_final) < THRESH)).sum()
-    total_nz = ((np.abs(var_true) >= THRESH)).sum()
+    missed_nz = ((var_true != 0) & (var_final == 0)).sum()
+    total_nz = (var_true != 0).sum()
+    #missed_nz = ((np.abs(var_true) >= THRESH) & (np.abs(var_final) < THRESH)).sum()
+    #total_nz = ((np.abs(var_true) >= THRESH)).sum()
 
     print(f"  Missed nonzeros: {missed_nz}/{total_nz}")
 
@@ -338,7 +338,7 @@ for i in range(num_vars):
         axes[i].set_ylabel("frequency (log scale)")
 
 plt.tight_layout()
-plt.savefig("eval/1e12_mask/histogram_1D_per_var.png")
+plt.savefig("eval/exact_zero_simpler_cl/histogram_1D_per_var.png")
 plt.close()
 
 print("Evaluation complete.")

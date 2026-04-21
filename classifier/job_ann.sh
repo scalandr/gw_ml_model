@@ -18,5 +18,5 @@ python -u training.py \
 	-d global  \
 	-v global \
 	-s 1  \
-	-i /pscratch/sd/s/scalandr/training/files_generation/files_no_output_standard/  \
-	-o /pscratch/sd/s/scalandr/training/classifier/torch_saved_models/ 
+	-i /pscratch/sd/s/scalandr/gw_ml_model/files_generation/files_no_output_standard/  \
+	-o /pscratch/sd/s/scalandr/gw_ml_model/classifier/torch_saved_models/ 
