@@ -88,7 +88,7 @@ model = args.model
 restart = False
 ablation = False
 init_epoch = 1  # where to resume. Should have checkpoint saved for init_epoch-1. 1 for fresh runs.
-nepochs = 50 if model == "ann" else 150
+nepochs = 40 if model == "ann" else 150
 # ----------------------
 domain = args.horizontal  # global' # 'regional'
 vertical = args.vertical  #'global' # or 'stratosphere_only' or 'stratosphere_update'
