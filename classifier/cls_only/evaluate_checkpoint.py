@@ -19,10 +19,10 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print("Using device:", device)
 
 # ---------------- LOAD CHECKPOINT ----------------
-fourYears = False
+fourYears = True
 
 if fourYears:
-    ckpt_path = "torch_saved_models/4years_40epochs/classifier_1x1_global_global_e3sm__train_epoch40.pt"
+    ckpt_path = "torch_saved_models/4years/ORO/log_mask/classifier_1x1_global_global_e3sm__train_epoch50.pt"
 else:
     ckpt_path = "torch_saved_models/1month_40epochs/classifier_1x1_global_global_e3sm__train_epoch40.pt"
 ckpt = torch.load(ckpt_path, map_location="cpu")
@@ -36,7 +36,7 @@ print("Loss test history length:", len(ckpt["loss_test"]))
 test_files = []
 
 if fourYears:
-    idir = '../../files_generation/files_no_output_standard/4years/'
+    idir = '../../files_generation/files_log_mask/ORO/'
     pattern = os.path.join(idir, "ml_training_dataset_F20TR.ne30pg2_r05_IcoswISC30E3r5_*.nc")
 
     for filepath in sorted(glob.glob(pattern)):
@@ -197,7 +197,7 @@ axes[1].grid()
 
 plt.tight_layout()
 if fourYears:
-    plt.savefig("eval/4years/loss_curves.png")
+    plt.savefig("eval/4years/ORO/log_mask/loss_curves.png")
 else:
     plt.savefig("eval/1month/loss_curves.png")
 plt.close()

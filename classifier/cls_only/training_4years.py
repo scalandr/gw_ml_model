@@ -90,7 +90,7 @@ model = args.model
 restart = False
 ablation = False
 init_epoch = 1  # where to resume. Should have checkpoint saved for init_epoch-1. 1 for fresh runs.
-nepochs = 40 if model == "ann" else 150
+nepochs = 50 if model == "ann" else 150
 # ----------------------
 domain = args.horizontal  # global' # 'regional'
 vertical = args.vertical  #'global' # or 'stratosphere_only' or 'stratosphere_update'
@@ -117,7 +117,7 @@ dropout = 0.1
 
 
 if not ablation:
-    log_filename = f"./{model}_{stencil}x{stencil}_{domain}_{vertical}_epoch_{init_epoch}_to_{init_epoch+nepochs-1}_4years.txt"
+    log_filename = f"./{model}_{stencil}x{stencil}_{domain}_{vertical}_epoch_{init_epoch}_to_{init_epoch+nepochs-1}_4years_ORO.txt"
 else:
     log_filename = f"./{model}_{stencil}x{stencil}_{domain}_{vertical}_epoch_{init_epoch}_to_{init_epoch+nepochs-1}_ABLATION_10hiddenlayers.txt"
 logger = logging.getLogger(__name__)
@@ -203,15 +203,16 @@ if model == "ann":
             idim=idim, odim=odim, hdim=hdim, dropout=dropout, stencil=trainset.stencil
         )
     model = model.to(device)
-    optimizer = optim.Adam(model.parameters(), lr=1e-4)
-    scheduler = torch.optim.lr_scheduler.CyclicLR(
-        optimizer,
-        base_lr=lr_min,
-        max_lr=lr_max,
-        step_size_up=50,
-        step_size_down=50,
-        cycle_momentum=False,
-    )
+    optimizer = optim.Adam(model.parameters(), lr=1e-4, weight_decay=1e-5)
+    #scheduler = torch.optim.lr_scheduler.CyclicLR(
+    #    optimizer,
+    #    base_lr=lr_min,
+    #    max_lr=lr_max,
+    #    step_size_up=50,
+    #    step_size_down=50,
+    #    cycle_momentum=False,
+    #)
+    scheduler = None
     #loss_fn = nn.MSELoss()
     logger.info(
         f"model created. \n --- model size: {model.totalsize():.2f} MBs,\n --- Num params: {model.totalparams()/10**6:.3f} mil. "

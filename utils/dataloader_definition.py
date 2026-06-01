@@ -3,6 +3,10 @@ import xarray as xr
 import pandas as pd
 import os
 import torch
+import cftime
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 # Customized Dataloader - good for loading batches from:
@@ -26,7 +30,7 @@ class Dataset_ANN_CNN(torch.utils.data.Dataset):
         I : (ncol, idim)
     """
 
-    def __init__(self, files, domain, vertical, stencil, manual_shuffle):
+    def __init__(self, files, domain, vertical, stencil, manual_shuffle, split=None):
         # super().__init__()
         _files = sorted(files)
 
@@ -34,6 +38,49 @@ class Dataset_ANN_CNN(torch.utils.data.Dataset):
         # chunk={"time":1} works the fastest
         ds: xr.Dataset = xr.open_mfdataset(
             paths=_files, chunks={"time": 1}, combine="nested", concat_dim="time")
+
+        if split is not None:
+            if split == "train":
+                train_end = cftime.DatetimeNoLeap(2012, 1, 1)
+                ds = ds.sel(time=ds.time < train_end)
+            elif split == "valid":
+                valid_start = cftime.DatetimeNoLeap(2012, 1, 1)
+                valid_end   = cftime.DatetimeNoLeap(2013, 1, 1)
+                ds = ds.sel(
+                    time=(
+                        (ds.time >= valid_start)
+                        &
+                        (ds.time < valid_end)
+                    )
+                )
+            elif split == "test":
+                test_start = cftime.DatetimeNoLeap(2013, 1, 1)
+                test_end   = cftime.DatetimeNoLeap(2014, 1, 1)
+                ds = ds.sel(
+                    time=(
+                        (ds.time >= test_start)
+                        &
+                        (ds.time < test_end)
+                    )
+                )
+            else:
+                raise ValueError(
+                    f"Unknown split: {split}"
+                )
+
+            t0 = ds.time.values[0]
+            t1 = ds.time.values[-1]
+
+            msg = (f"\n[{split.upper()}] "
+            f"data spans "
+            f"{t0.year:04d}-{t0.month:02d}-{t0.day:02d}"
+            f" -> "
+            f"{t1.year:04d}-{t1.month:02d}-{t1.day:02d}")
+
+            if split == "test":
+                print(msg)
+            else:
+                logger.info(msg)
 
         self.ds = ds
 

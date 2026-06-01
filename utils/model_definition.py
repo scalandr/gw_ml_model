@@ -116,3 +116,43 @@ class ANN_CNN(nn.Module):
         # print('model size: {:.3f}MB'.format(size_all_mb))
 
         return size_all_mb
+
+
+class ZeroClassifier(nn.Module):
+    def __init__(self, idim, hdim, odim, dropout=0.1):
+        super().__init__()
+
+        self.net = nn.Sequential(
+            nn.Linear(idim, hdim),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+
+#            nn.Linear(hdim, hdim),
+#            nn.ReLU(),
+#            nn.Dropout(dropout),
+
+            nn.Linear(hdim, odim)
+        )
+
+    def forward(self, x):
+        return self.net(x)  # logits (no sigmoid)
+
+    # total number of learnable parameters
+    def totalparams(self):
+        param_size = 0
+        for param in self.parameters():
+            param_size += param.nelement()
+        return param_size
+
+    # total model size in MB
+    def totalsize(self):
+        param_size = 0
+        for param in self.parameters():
+            param_size += param.nelement() * param.element_size()
+
+        buffer_size = 0
+        for buffer in self.buffers():
+            buffer_size += buffer.nelement() * buffer.element_size()
+
+        size_all_mb = (param_size + buffer_size) / 1024**2
+        return size_all_mb

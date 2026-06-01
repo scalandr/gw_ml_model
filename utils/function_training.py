@@ -11,13 +11,20 @@ from pt2ts import trace_to_torchscript, script_to_torchscript
 
 logger = logging.getLogger(__name__)
 
+# Helper functions
+def masked_mse_loss(pred, target, mask):
+    diff2 = (pred - target) ** 2
+    masked = diff2 * mask
+
+    denom = mask.sum().clamp(min=1.0)
+    return masked.sum() / denom
 
 # For ANNs and ANN+CNNs
 def Training_ANN_CNN(
     nepochs,
     model,
     optimizer,
-    loss_fn,
+#   loss_fn,
     trainloader,
     testloader,
     stencil,
@@ -56,7 +63,9 @@ def Training_ANN_CNN(
                 S = out.shape
                 out = out.reshape(S[0] * S[1], -1)
             pred = model(inp)
-            loss = loss_fn(pred, out)  # loss_fn(pred*fac,out*fac) #+ weight_decay*l2_norm  #/fac) +
+            mask = (torch.abs(out) > 1e-12).float()
+            loss = masked_mse_loss(pred, out, mask)
+#           loss = loss_fn(pred, out)  # loss_fn(pred*fac,out*fac) #+ weight_decay*l2_norm  #/fac) +
             optimizer.zero_grad()  # flush the gradients from the last step and set to zeros, they accumulate otherwise
             # backward propagation
             loss.backward()
@@ -76,7 +85,7 @@ def Training_ANN_CNN(
             optimizer.step()
             if scheduler is not None:
                 scheduler.step()
-            trainloss += loss  # .item()#.item()
+            trainloss += loss  #.item()
             count += 1
 
         GRADIENT_NORM[e] = epoch_grad_norm
@@ -101,7 +110,9 @@ def Training_ANN_CNN(
                 S = out.shape
                 out = out.reshape(S[0] * S[1], -1)
             pred = model(inp)
-            loss2 = loss_fn(pred, out)
+            mask = (torch.abs(out) > 1e-12).float()
+            loss2 = masked_mse_loss(pred, out, mask)
+#           loss2 = loss_fn(pred, out)
             testloss += loss2.item()
             count += 1
 
@@ -119,7 +130,7 @@ def Training_ANN_CNN(
                     "epoch": epoch,
                     "model_state_dict": model.state_dict(),
                     "optimizer_state_dict": optimizer.state_dict(),
-                    "loss": loss_fn,
+                    "loss": "masked_mse_loss",
                     "loss_train": LOSS_TRAIN,
                     "loss_test": LOSS_TEST,
                     "max_gradient_norm": GRADIENT_NORM,

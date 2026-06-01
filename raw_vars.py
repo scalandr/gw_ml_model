@@ -1,6 +1,8 @@
 # Plot raw vars distributions
 
 import sys
+import os
+import glob
 import numpy as np
 import xarray as xr
 import matplotlib.pyplot as plt
@@ -10,9 +12,13 @@ from datetime import datetime, timedelta
 # -------------------------------------------------
 # CONFIG
 # -------------------------------------------------
-data_dir = Path("/pscratch/sd/s/scalandr/test2/training_1month.FcaseControl101.F20TR.ne30pg2_r05_IcoswISC30E3r5/run")
-start_date = datetime(2012, 1, 1)
-ndays = 21
+Month = False
+if Month:
+    data_dir = Path("/pscratch/sd/s/scalandr/test2/training_1month.FcaseControl101.F20TR.ne30pg2_r05_IcoswISC30E3r5/run")
+    start_date = datetime(2012, 1, 1)
+    ndays = 21
+else:
+    data_dir = Path("/pscratch/sd/s/scalandr/test2/training_4years.FcaseControl101.F20TR.ne30pg2_r05_IcoswISC30E3r5/run")
 
 var_names = [
     "FRT_TEND_U", "FRT_TEND_V", "FRT_TEND_T",
@@ -24,14 +30,29 @@ var_names = [
 # BUILD FILE LIST (21 days)
 # -------------------------------------------------
 files = []
-for i in range(ndays):
-    date = start_date + timedelta(days=i)
-    fname = (
-        f"training_1month.FcaseControl101."
-        f"F20TR.ne30pg2_r05_IcoswISC30E3r5.eam.h1."
-        f"{date.strftime('%Y-%m-%d')}-00000.nc"
-    )
-    files.append(data_dir / fname)
+
+if Month:
+    for i in range(ndays):
+        date = start_date + timedelta(days=i)
+        fname = (
+            f"training_1month.FcaseControl101."
+            f"F20TR.ne30pg2_r05_IcoswISC30E3r5.eam.h1."
+            f"{date.strftime('%Y-%m-%d')}-00000.nc"
+        )
+        files.append(data_dir / fname)
+else:
+    pattern = os.path.join(data_dir, "training_4years.FcaseControl101.F20TR.ne30pg2_r05_IcoswISC30E3r5.eam.h1.*.nc")
+
+    for filepath in sorted(glob.glob(pattern)):
+        filename = os.path.basename(filepath)
+
+        # extract year from filename
+        # format: ..._YYYY-MM-DD-XXXXX.nc
+        date_part = filename.split("eam.h1.")[-1].replace(".nc", "")
+        year = int(date_part.split("-")[0])
+
+        if year in [2012, 2013, 2014]:
+            files.append(filepath)
 
 print("Using files:")
 for f in files:
@@ -158,7 +179,7 @@ for i, var in enumerate(var_names):
     axes[i].set_title(var)
     axes[i].grid()
 plt.tight_layout()
-plt.savefig(f"eval/zero_profile.png")
+plt.savefig(f"eval/4years/zero_profile.png")
 plt.close()
 
 fig, axes = plt.subplots(3, 3, figsize=(20, 12))
@@ -185,7 +206,7 @@ for i, var in enumerate(var_names):
     axes[i].set_ylabel("PDF")
     axes[i].grid()
 plt.tight_layout()
-plt.savefig("eval/vars_pdf_nonzero_log.png", dpi=200)
+plt.savefig("eval/4years/vars_pdf_nonzero_log.png", dpi=200)
 plt.close()
 
 fig, axes = plt.subplots(3, 3, figsize=(20, 12))
@@ -204,7 +225,7 @@ for i, var in enumerate(var_names):
     axes[i].set_ylabel("PDF")
     axes[i].grid()
 plt.tight_layout()
-plt.savefig("eval/vars_pdf_nonzero.png", dpi=200)
+plt.savefig("eval/4years/vars_pdf_nonzero.png", dpi=200)
 plt.close()
 
 print("\nDone.")

@@ -2,7 +2,7 @@
 #SBATCH --account=m4310
 #SBATCH --constraint=gpu
 #SBATCH --qos=regular
-#SBATCH --time=28:00:00
+#SBATCH --time=16:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
@@ -13,10 +13,11 @@ micromamba activate env_torch
 
 # TRAINING
 # Usage: python training.py <model> <domain> <vertical> <stencil> <input_file_dir> <torch_model_dir>
-srun python -u training.py \
+# srun python -u training_4years.py \
+python -u training_6years.py \
 	-M ann \
 	-d global  \
 	-v global \
 	-s 1  \
-	-i /pscratch/sd/s/scalandr/training/files_generation/files_per_level/  \
-	-o /pscratch/sd/s/scalandr/training/torch_saved_models/ 
+	-i /pscratch/sd/s/scalandr/gw_ml_model/files_generation/files_log_mask/ORO/6years/  \
+	-o /pscratch/sd/s/scalandr/gw_ml_model/torch_saved_models/log_mask/6years/

@@ -7,6 +7,8 @@ import matplotlib.pyplot as plt
 import cartopy.crs as ccrs
 from pathlib import Path
 import sys
+import os
+import glob
 from datetime import datetime, timedelta
 
 sys.path.append("utils/")
@@ -15,6 +17,7 @@ from model_definition import ANN_CNN
 
 # ------------- INVERSE TRANSFORMATION ------------
 APPLY_LOG_TO_OUTPUTS = False
+fourYears = True
 EPSILON = 1e-8
 
 def inverse_signed_log_transform(var, eps=EPSILON):
@@ -24,29 +27,49 @@ def inverse_signed_log_transform(var, eps=EPSILON):
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print("Using device:", device)
 
-ckpt = torch.load("torch_saved_models/noQ/ann_1x1_global_global_e3sm__train_epoch100.pt", map_location="cpu")
+ckpt = torch.load("torch_saved_models/log_mask/NOsched/ann_1x1_global_global_e3sm__train_epoch50.pt", map_location="cpu")
 print("Loaded checkpoint for epoch:", ckpt["epoch"])
 print("Keys:", ckpt.keys())
 print("Loss train history length:", len(ckpt["loss_train"]))
 print("Loss test history length:", len(ckpt["loss_test"]))
 
 # ----------------- LOAD TEST DATA -----------------
-# Testing: 4th week of Jan 2012
-start_date = datetime(2012, 1, 1)
-end_date = datetime(2012, 1, 28)
-idir = 'files_generation/files_noQ/'
-
 test_files = []
 
-for i in range((end_date - start_date).days + 1):
-    date = start_date + timedelta(days=i)
-    filename = f"{idir}ml_training_dataset_F20TR.ne30pg2_r05_IcoswISC30E3r5_{date.strftime('%Y-%m-%d')}.nc"
+if fourYears:
+    idir = 'files_generation/files_log_mask/ORO/'
+    pattern = os.path.join(idir, "ml_training_dataset_F20TR.ne30pg2_r05_IcoswISC30E3r5_*.nc")
 
-    if i > 20:  # last week → testing
-        test_files.append(filename)
+    for filepath in sorted(glob.glob(pattern)):
+        filename = os.path.basename(filepath)
+        date_part = filename.split("_")[-1].replace(".nc", "")
+        year = int(date_part.split("-")[0])
 
-testset = Dataset_ANN_CNN(files=test_files, domain="global", vertical="global", stencil=1, manual_shuffle=False)
-testloader = torch.utils.data.DataLoader(testset, batch_size=1, shuffle=False, num_workers=4) #, pin_memory=True)
+        if year == 2015:
+            test_files.append(filepath)
+else:
+    start_date = datetime(2012, 1, 1)
+    end_date = datetime(2012, 1, 28)
+    idir = 'files_generation/files_noQ/'
+
+    for i in range((end_date - start_date).days + 1):
+        date = start_date + timedelta(days=i)
+        filename = f"{idir}ml_training_dataset_F20TR.ne30pg2_r05_IcoswISC30E3r5_{date.strftime('%Y-%m-%d')}.nc"
+
+        if i > 20:
+            test_files.append(filename)
+
+testset = Dataset_ANN_CNN(
+    files=test_files,
+    domain="global",
+    vertical="global",
+    stencil=1,
+    manual_shuffle=False
+)
+
+testloader = torch.utils.data.DataLoader(
+    testset, batch_size=1, shuffle=False, num_workers=4
+)
 
 idim = testset.idim
 odim = testset.odim
@@ -83,37 +106,31 @@ print('all_trues.shape', all_trues.shape)
 loss_train = ckpt["loss_train"]
 loss_test = ckpt["loss_test"]
 
-loss_train = np.roll(loss_train, 1)
-loss_test  = np.roll(loss_test, 1)
-epoch = ckpt["epoch"]
-loss_train = loss_train[:epoch]
-loss_test  = loss_test[:epoch]
+fig, axes = plt.subplots(2, 1, figsize=(8, 8), sharex=True)
 
-plt.figure(figsize=(8,6))
-plt.plot(loss_train[:70], label="Train")
-#plt.plot(loss_test, label="Test")
-plt.xlabel("Epoch")
-plt.ylabel("MSE Loss")
-plt.title("Training Loss")
-plt.legend()
-plt.grid(True)
-#plt.savefig("eval/train_curve.png")
+# Train loss
+axes[0].plot(loss_train, label="Train Loss", color="blue")
+axes[0].set_title("Training Loss")
+axes[0].set_ylabel("Loss")
+axes[0].grid()
 
-plt.figure(figsize=(8,6))
-#plt.plot(loss_train, label="Train")
-plt.plot(loss_test[:70], label="Test")
-plt.xlabel("Epoch")
-plt.ylabel("MSE Loss")
-plt.title("Test Loss") #Training vs Test Loss
-plt.legend()
-plt.grid(True)
-#plt.savefig("eval/test_curve.png")
+# Test loss
+axes[1].plot(loss_test, label="Test Loss", color="orange")
+axes[1].set_title("Test Loss")
+axes[1].set_xlabel("Epoch")
+axes[1].set_ylabel("Loss")
+axes[1].grid()
 
+plt.tight_layout()
+if fourYears:
+    plt.savefig("eval/4years/log_mask/NOsched/loss_curves.png")
+else:
+    plt.savefig("eval/1month/loss_curves.png")
 plt.close()
 
 # ----------------- PER-VARIABLE METRICS -----------------
-num_vars = 9
-levels = odim // num_vars  # 1200 / 15 = 80
+num_vars = 3 #9
+levels = odim // num_vars  # 240 / 15 = 80
 
 mse_fn = nn.MSELoss(reduction='mean')
 
@@ -128,13 +145,16 @@ for i in range(num_vars):
     var_pred = all_preds[:, start:end]
     var_true = all_trues[:, start:end]
 
-    mse = mse_fn(var_pred, var_true).item()
-    rmse = torch.sqrt(torch.tensor(mse)).item()
-    mean_bias = (var_pred - var_true).mean().item()
+    mask = (torch.abs(var_true) > 1e-12).float()
+    mse = (((var_pred - var_true) ** 2) * mask).sum() / mask.sum().clamp(min=1.0)
+    mse = mse.item()
+    rmse = np.sqrt(mse)
+    mean_bias = (((var_pred - var_true) * mask).sum() /
+             mask.sum().clamp(min=1.0)).item()
 
-    mse_per_var.append(mse)
-    rmse_per_var.append(rmse)
-    bias_per_var.append(mean_bias)
+#    mse_per_var.append(mse)
+#    rmse_per_var.append(rmse)
+#    bias_per_var.append(mean_bias)
 
     print(f"Var {i+1}: MSE={mse:.6f}, RMSE={rmse:.6f}, Mean Bias={mean_bias:.6f}")
 
@@ -143,25 +163,31 @@ fig, axes = plt.subplots(3, 3, figsize=(20, 12))
 axes = axes.flatten()
 
 titles = [
-    "FRT_TEND_U", "FRT_TEND_V", "FRT_TEND_T",
-#    "FRT_TEND_Q_VAP", "FRT_TEND_Q_LIQ", "FRT_TEND_Q_ICE",
-    "CNV_TEND_U", "CNV_TEND_V", "CNV_TEND_T",
-#    "CNV_TEND_Q_VAP", "CNV_TEND_Q_LIQ", "CNV_TEND_Q_ICE",
+#    "FRT_TEND_U", "FRT_TEND_V", "FRT_TEND_T",
+#    "CNV_TEND_U", "CNV_TEND_V", "CNV_TEND_T",
     "ORO_TEND_U", "ORO_TEND_V", "ORO_TEND_T"
 ]
 
 for i in range(num_vars):
     start = i * levels
     end = (i+1) * levels
-    var_pred = all_preds[:, start:end].numpy().flatten()
-    var_true = all_trues[:, start:end].numpy().flatten()
+#    var_pred = all_preds[:, start:end].numpy().flatten()
+#    var_true = all_trues[:, start:end].numpy().flatten()
+    var_pred = all_preds[:, start:end]
+    var_true = all_trues[:, start:end]
+    mask = torch.abs(var_true) > 1e-12
+    var_pred_masked = var_pred[mask].numpy()
+    var_true_masked = var_true[mask].numpy()
 
-    corr = np.corrcoef(var_true.flatten(), var_pred.flatten())[0,1]
-    var_ratio = var_pred.var() / var_true.var()
+#    corr = np.corrcoef(var_true.flatten(), var_pred.flatten())[0,1]
+#    var_ratio = var_pred.var() / var_true.var()
+    corr = np.corrcoef(var_true_masked, var_pred_masked)[0,1]
+    var_ratio = var_pred_masked.var() / var_true_masked.var()
     print(f"{i+1}. {titles[i]}: Corr={corr:.4f}, VarRatio={var_ratio:.4f}")
 
     # Error
-    error = var_pred - var_true
+#    error = var_pred - var_true
+    error = var_pred_masked - var_true_masked
     axes[i].hist(error.flatten(), bins=50)
     axes[i].set_yscale("log")
     axes[i].set_title(titles[i])
@@ -172,6 +198,8 @@ for i in range(num_vars):
 plt.tight_layout()
 #plt.savefig("eval/histogram_1D_per_var.png")
 plt.close()
+
+sys.exit()
 
 corrs_per_var = []
 varratios_per_var = []

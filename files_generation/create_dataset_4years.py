@@ -54,7 +54,7 @@ def signed_log_transform(var, eps=EPSILON):
 # --------------------------------------------------
 
 file_dir = "/global/cfs/cdirs/m4310/scalandrini/training_4years.FcaseControl101.F20TR.ne30pg2_r05_IcoswISC30E3r5/"
-output_dir = "/pscratch/sd/s/scalandr/gw_ml_model/files_generation/files_no_output_standard/4years/"
+output_dir = "/pscratch/sd/s/scalandr/gw_ml_model/files_generation/files_no_output_standard/4years/CNV/"
 os.makedirs(output_dir, exist_ok=True)
 
 # 3D inputs (time, lev, ncol)
@@ -79,11 +79,30 @@ feature_1d_vars = [
 ]
 
 # Outputs (time, lev, ncol)
+#output_vars = [
+#    "FRT_TEND_U", "FRT_TEND_V", "FRT_TEND_T",
+#    "CNV_TEND_U", "CNV_TEND_V", "CNV_TEND_T",
+#    "ORO_TEND_U", "ORO_TEND_V", "ORO_TEND_T"
+#]
+
+OUTPUT_GROUPS = {
+    "FRT": ["FRT_TEND_U", "FRT_TEND_V", "FRT_TEND_T"],
+    "CNV": ["CNV_TEND_U", "CNV_TEND_V", "CNV_TEND_T"],
+    "ORO": ["ORO_TEND_U", "ORO_TEND_V", "ORO_TEND_T"],
+}
+
+SELECTED_GROUPS = ["CNV"]  #["FTR","CNV","ORO"]
+
 output_vars = [
-    "FRT_TEND_U", "FRT_TEND_V", "FRT_TEND_T",
-    "CNV_TEND_U", "CNV_TEND_V", "CNV_TEND_T",
-    "ORO_TEND_U", "ORO_TEND_V", "ORO_TEND_T"
+    var
+    for group in SELECTED_GROUPS
+    for var in OUTPUT_GROUPS[group]
 ]
+
+if not output_vars:
+    raise ValueError("No output variables selected.")
+
+print("\nSelected output groups:", SELECTED_GROUPS)
 
 if OUTPUT_STANDARDIZATION:
     all_vars = feature_3d_vars + feature_2d_vars + output_vars
