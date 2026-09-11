@@ -15,7 +15,7 @@ from sklearn.metrics import (
     precision_recall_fscore_support,
     precision_recall_curve,
 )
-
+from sklearn.calibration import calibration_curve
 import seaborn as sns
 
 sys.path.append("utils/")
@@ -52,11 +52,12 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print("Using device:", device)
 
 # ---------------- OUTPUT DIR ----------------
-outdir = "eval/6years/ORO/"
+frt_tend=False
+outdir = "eval/6years/CNV/"
 os.makedirs(outdir, exist_ok=True)
 
 # ---------------- LOAD CHECKPOINT ----------------
-ckpt_path = "torch_saved_models/6years/ORO/classifier_1x1_global_global_e3sm__train_epoch50.pt"
+ckpt_path = "torch_saved_models/6years/CNV/classifier_1x1_global_global_e3sm__train_epoch50.pt"
 ckpt = torch.load(ckpt_path, map_location="cpu")
 
 print("Loaded checkpoint for epoch:", ckpt["epoch"])
@@ -90,7 +91,7 @@ plt.close()
 # ---------------- LOAD TEST DATA ----------------
 test_files = []
 
-idir = '../../files_generation/files_log_mask/ORO/6years/'
+idir = '../../files_generation/files_log_mask/CNV/'
 pattern = os.path.join(idir, "ml_training_dataset_F20TR.ne30pg2_r05_IcoswISC30E3r5_*.nc")
 
 for filepath in sorted(glob.glob(pattern)):
@@ -208,9 +209,11 @@ nlev = len(pressure_levels)
 nvar = odim // nlev
 print("nvar =", nvar)
 print("nlev =", nlev)
-
 y_true_4d = y_true_structured.reshape(y_true_structured.shape[0], y_true_structured.shape[1], nvar, nlev)
 y_pred_4d = y_pred_structured.reshape(y_pred_structured.shape[0], y_pred_structured.shape[1], nvar, nlev)
+
+# predicted probabilities in structured form
+y_prob_4d = all_probs_structured.reshape(all_probs_structured.shape[0], all_probs_structured.shape[1], nvar, nlev)
 
 # ============================================================
 # 1. CONFUSION MATRIX
@@ -265,7 +268,7 @@ print(f"Recall_active    : {r:.4f}")
 print(f"F1_active        : {f1_active:.4f}")
 
 # per-variable
-var_names = ["ORO_TEND_U", "ORO_TEND_V", "ORO_TEND_T"]
+var_names = ["FRT_TEND_U", "FRT_TEND_V", "FRT_TEND_T"]
 
 for ivar in range(nvar):
 
@@ -334,7 +337,51 @@ plt.savefig(f"{outdir}/threshold_sensitivity.png", dpi=150)
 plt.close()
 
 # ============================================================
-# 4. ACTIVITY FRACTION BY PRESSURE LEVEL
+# 4. CLASSIFIER CALIBRATION (RELIABILITY DIAGRAM) FRT ONLY
+# ============================================================
+
+if frt_tend:
+    fig, axes = plt.subplots(1, nvar, figsize=(5*nvar, 5))
+
+    if nvar == 1:
+        axes = [axes]
+
+    for ivar, ax in enumerate(axes):
+
+        # binary truth for this variable
+        y_true_var = y_true_4d[:, :, ivar, :].numpy().astype(int).ravel()
+
+        # predicted probabilities for this variable
+        y_prob_var = y_prob_4d[:, :, ivar, :].numpy().ravel()
+
+        prob_true, prob_pred = calibration_curve(y_true_var, y_prob_var, n_bins=15, strategy="quantile")
+
+        ax.plot(prob_pred, prob_true, marker="o", linewidth=2, label="Model")
+        ax.plot([0, 1], [0, 1], linestyle="--", color="k", label="Perfect calibration")
+        ax.fill_between(
+            [0, 1],
+            [-0.05, 0.95],
+            [0.05, 1.05],
+            alpha=0.15,
+            color="gray",
+            label="±0.05 band"
+        )
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.set_xlabel("Mean predicted probability")
+        ax.set_ylabel("Observed active fraction")
+        ax.set_title(f"Reliability Diagram\n{var_names[ivar]}")
+        ax.grid()
+
+        if ivar == 0:
+            ax.legend()
+
+    plt.tight_layout()
+    plt.savefig(f"{outdir}/reliability_diagram_per_variable.png", dpi=150)
+    plt.close()
+
+# ============================================================
+# 5. ACTIVITY FRACTION BY PRESSURE LEVEL
 # ============================================================
 
 # mean over (time, ncol) per variables
@@ -366,7 +413,7 @@ plt.savefig(f"{outdir}/activity_fraction_by_level_per_variable.png", dpi=150)
 plt.close()
 
 # ============================================================
-# 5. ACTIVITY FRACTION MAP — SINGLE TIMESTEP
+# 6. ACTIVITY FRACTION MAP — SINGLE TIMESTEP
 # ============================================================
 
 import cartopy.crs as ccrs
@@ -381,7 +428,7 @@ t_idx = 0
 # Grid coordinates
 # ------------------------------------------------------------
 
-grid_file = "/pscratch/sd/s/scalandr/gw_ml_model/files_generation/files_log_mask/ORO/6years/ml_training_dataset_F20TR.ne30pg2_r05_IcoswISC30E3r5_2013-01-19-64800.nc"
+grid_file = "/pscratch/sd/s/scalandr/gw_ml_model/files_generation/files_log_mask/CNV/ml_training_dataset_F20TR.ne30pg2_r05_IcoswISC30E3r5_2013-01-19-64800.nc"
 
 ds_grid = xr.open_dataset(grid_file)
 lat = ds_grid["lat"].values

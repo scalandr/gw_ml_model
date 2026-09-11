@@ -19,36 +19,40 @@ from model_definition import ANN_CNN
 EPSILON = 1e-10
 MASK_THRESHOLD = 1e-12
 
-SAVE_DIR = "eval/6years/"
+SAVE_DIR = "eval/6years/CNV/"
 os.makedirs(SAVE_DIR, exist_ok=True)
 
 # ============================================================
 # VARIABLE NAMES
 # ============================================================
 
-titles = ["ORO_TEND_U", "ORO_TEND_V", "ORO_TEND_T"]
-
+titles = ["CNV_TEND_U", "CNV_TEND_V", "CNV_TEND_T"]
 num_vars = len(titles)
+go_thresholds = {
+    "CNV_TEND_U": 0.15,
+    "CNV_TEND_V": 0.15,
+    "CNV_TEND_T": 0.05,
+}
 
 # ============================================================
 # LOAD NORMALIZATION STATS
 # ============================================================
 
 # Must match training
-output_stats = {
-    "ORO_TEND_U": {
-        "mean": -1.978525e+00,
-        "std": 8.086098e+00,
-    },
-    "ORO_TEND_V": {
-        "mean": 1.356883e-01,
-        "std": 8.140373e+00,
-    },
-    "ORO_TEND_T": {
-        "mean": 1.016763e+01,
-        "std": 4.080527e+00,
-    },
-}
+#output_stats = {
+#    "FRT_TEND_U": {
+#        "mean": -1.509259e+00,
+#        "std": 1.065852e+01,
+#    },
+#    "FRT_TEND_V": {
+#        "mean": 3.772503e-02,
+#        "std": 1.010809e+01,
+#    },
+#    "FRT_TEND_T": {
+#        "mean": 6.529947e+00,
+#        "std": 1.269664e+01
+#    },
+#}
 
 # ============================================================
 # PRESSURE LEVELS
@@ -85,7 +89,7 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print("Using device:", device)
 
 checkpoint_path = (
-    "torch_saved_models/log_mask/6years/"
+        "torch_saved_models/log_mask/6years/CNV/"
     "ann_1x1_global_global_e3sm__train_epoch50.pt"
 )
 
@@ -125,7 +129,7 @@ plt.close()
 
 test_files = []
 
-idir = "files_generation/files_log_mask/ORO/6years/"
+idir = "files_generation/files_log_mask/CNV/"
 pattern = os.path.join(idir, "ml_training_dataset_F20TR.ne30pg2_r05_IcoswISC30E3r5_*.nc")
 
 for filepath in sorted(glob.glob(pattern)):
@@ -236,6 +240,12 @@ axes_mag = axes_mag[0]
 
 fig_sign, axes_sign = plt.subplots(1, num_vars, figsize=(6 * num_vars, 4), squeeze=False)
 axes_sign = axes_sign[0]
+
+# ---------------------------------
+# 5) Sign Accuracy Comparison
+# ---------------------------------
+
+fig_sign_compare, ax_sign_compare = plt.subplots(figsize=(7, 5))
 
 # ============================================================
 # LOOP OVER VARIABLES
@@ -391,6 +401,15 @@ for i in range(num_vars):
     axes_sign[i].grid()
     axes_sign[i].legend()
 
+    # ========================================================
+    # 5) SIGN ACCURACY BY MAGNITUDE (COMPARISON)
+    # ========================================================
+
+    #sign_accuracy = 1.0 - np.array(error_rates)
+    #ax_sign_compare.plot(bin_centers, sign_accuracy, marker="o", label=name)
+    ax_sign_compare.plot(bin_centers, error_rates, marker="o", linewidth=2, label=name)
+    ax_sign_compare.axhline(go_thresholds[name], linestyle="--", linewidth=1)
+
 # ============================================================
 # SAVE FIGURE 1
 # ============================================================
@@ -433,6 +452,22 @@ fig_sign.tight_layout()
 fig_sign.savefig(os.path.join(SAVE_DIR, "sign_error_by_magnitude_allvars.png"), dpi=150)
 
 plt.close(fig_sign)
+
+# ============================================================
+# SAVE FIGURE 5
+# ============================================================
+
+ax_sign_compare.set_title("Sign Error Rate by Magnitude (Variable Comparison)")
+ax_sign_compare.set_xlabel("log10(|y_true|)")
+ax_sign_compare.set_ylabel("Sign Error Rate")
+#ax_sign_compare.set_ylim(0.0, 1.05)
+ax_sign_compare.grid()
+ax_sign_compare.legend()
+
+fig_sign_compare.tight_layout()
+fig_sign_compare.savefig(os.path.join(SAVE_DIR, "sign_accuracy_comparison.png"), dpi=150)
+
+plt.close(fig_sign_compare)
 
 print("\nDONE")
 print("Saved diagnostics to:", SAVE_DIR)
